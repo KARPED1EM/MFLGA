@@ -16,6 +16,8 @@ SCAN_INTERVAL=1
 MAX_INFLIGHT=4
 MAX_ACTIVE=32
 LOG_LIMIT=262144
+PACKAGE_READY_ATTEMPTS=60
+PACKAGE_READY_INTERVAL=1
 
 log() {
     if [ -f "$LOG_FILE" ]; then
@@ -58,6 +60,18 @@ refresh_system_packages() {
     return 1
 }
 
+wait_for_system_packages() {
+    attempt=1
+    while ! refresh_system_packages; do
+        [ "$attempt" -lt "$PACKAGE_READY_ATTEMPTS" ] || return 1
+        log "system package list not ready attempt=$attempt/$PACKAGE_READY_ATTEMPTS"
+        "$BB" sleep "$PACKAGE_READY_INTERVAL"
+        attempt=$((attempt + 1))
+    done
+    log "system package list ready attempt=$attempt"
+    return 0
+}
+
 namespace_alive() {
     target_namespace="mnt:[$1]"
     for proc in /proc/[0-9]*; do
@@ -98,7 +112,7 @@ fi
 
 "$BB" mkdir -p "$STATE_DIR" "$INFLIGHT_DIR" "$LOG_DIR"
 log "start version=$(sed -n 's/^version=//p' "$MODULE_ROOT/module.prop") overlay=$(grep -w overlay /proc/filesystems 2>/dev/null || echo unavailable) selinux=$(getenforce 2>/dev/null || echo unavailable)"
-if ! refresh_system_packages; then
+if ! wait_for_system_packages; then
     log 'result=disabled reason=system-package-list-unavailable'
     exit 0
 fi
