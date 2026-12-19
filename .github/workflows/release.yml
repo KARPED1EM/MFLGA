@@ -3,13 +3,9 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      xposed_version:
-        description: Xposed release version override; leave empty to use gradle.properties
-        required: false
-        type: string
-      detector_version:
-        description: Detector release version override; leave empty to use gradle.properties
-        required: false
+      release_version:
+        description: Repository release version without the leading v
+        required: true
         type: string
 
 permissions:
@@ -51,22 +47,41 @@ jobs:
         id: identity
         shell: bash
         env:
-          XPOSED_VERSION_INPUT: ${{ inputs.xposed_version }}
-          DETECTOR_VERSION_INPUT: ${{ inputs.detector_version }}
+          RELEASE_VERSION_INPUT: ${{ inputs.release_version }}
         run: |
           set -euo pipefail
-          xposed_version="${XPOSED_VERSION_INPUT:-$(sed -n 's/^mflgaXposedVersionName=//p' gradle.properties)}"
-          detector_version="${DETECTOR_VERSION_INPUT:-$(sed -n 's/^mflgaDetectorVersionName=//p' gradle.properties)}"
+          release_version="$RELEASE_VERSION_INPUT"
+          xposed_version="$(sed -n 's/^mflgaXposedVersionName=//p' gradle.properties)"
+          detector_version="$(sed -n 's/^mflgaDetectorVersionName=//p' gradle.properties)"
           ksu_version="$(sed -n 's/^mflgaKsuVersion=//p' gradle.properties)"
-          [[ "$xposed_version" =~ ^[0-9]+(\.[0-9]+)*$ ]]
-          [[ "$detector_version" =~ ^[0-9]+(\.[0-9]+)*$ ]]
+          [[ "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$xposed_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$detector_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$ksu_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -n "$xposed_version"
           test -n "$detector_version"
           test -n "$ksu_version"
+          echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
           echo "xposed_version=$xposed_version" >> "$GITHUB_OUTPUT"
           echo "detector_version=$detector_version" >> "$GITHUB_OUTPUT"
           echo "ksu_version=$ksu_version" >> "$GITHUB_OUTPUT"
-          echo "tag=mflga-xposed-$xposed_version-detector-$detector_version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$release_version" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse an existing release tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="${{ steps.identity.outputs.tag }}"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Release tag already exists: $tag" >&2
+            exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "GitHub release already exists: $tag" >&2
+            exit 1
+          fi
 
       - name: Run Android unit checks
         shell: bash
@@ -129,15 +144,7 @@ jobs:
           cp "$RUNNER_TEMP/mflga-signed/xposed-release.apk" "$dist/mflga-xposed-${{ steps.identity.outputs.xposed_version }}.apk"
           cp "$RUNNER_TEMP/mflga-signed/detector-release.apk" "$dist/mflga-detector-${{ steps.identity.outputs.detector_version }}.apk"
           cp "$RUNNER_TEMP/mflga-ksu-release-${{ steps.identity.outputs.ksu_version }}.zip" "$dist/mflga-ksu-${{ steps.identity.outputs.ksu_version }}.zip"
-          (cd "$dist" && sha256sum * > SHA256SUMS)
-
-      - name: Upload release build artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: mflga-release-xposed-${{ steps.identity.outputs.xposed_version }}-detector-${{ steps.identity.outputs.detector_version }}
-          path: ${{ runner.temp }}/mflga-release
-          if-no-files-found: error
-          retention-days: 90
+          (cd "$dist" && sha256sum *)
 
       - name: Create GitHub release
         env:
@@ -145,8 +152,26 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh release create "${{ steps.identity.outputs.tag }}" \
-            --target "$GITHUB_SHA" \
-            --title "MFLGA Xposed ${{ steps.identity.outputs.xposed_version }} · Detector ${{ steps.identity.outputs.detector_version }} · KSU ${{ steps.identity.outputs.ksu_version }}" \
-            --generate-notes \
-            "$RUNNER_TEMP/mflga-release"/*
+          tag="${{ steps.identity.outputs.tag }}"
+          dist="$RUNNER_TEMP/mflga-release"
+          previous_tag="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')"
+          notes="$RUNNER_TEMP/mflga-release-notes.md"
+          if [ -n "$previous_tag" ]; then
+            printf '**Full Changelog**: https://github.com/%s/compare/%s...%s\n\n' \
+              "$GITHUB_REPOSITORY" "$previous_tag" "$tag" > "$notes"
+          else
+            : > "$notes"
+          fi
+          printf '![Downloads](https://img.shields.io/github/downloads/%s/%s/total?style=for-the-badge&logo=github&label=Downloads&labelColor=111827&color=22c55e)\n' \
+            "$GITHUB_REPOSITORY" "$tag" >> "$notes"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git tag --annotate "$tag" "$GITHUB_SHA" --message "MFLGA $tag"
+          git push origin "$tag"
+          gh release create "$tag" \
+            --verify-tag \
+            --title "MFLGA $tag" \
+            --notes-file "$notes" \
+            "$dist/mflga-xposed-${{ steps.identity.outputs.xposed_version }}.apk" \
+            "$dist/mflga-detector-${{ steps.identity.outputs.detector_version }}.apk" \
+            "$dist/mflga-ksu-${{ steps.identity.outputs.ksu_version }}.zip"
