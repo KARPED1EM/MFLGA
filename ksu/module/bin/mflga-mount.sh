@@ -57,10 +57,6 @@ while IFS= read -r mountpoint; do
     "$BB" mount --make-rslave "$target"
 done < "$mount_root/mountpoints"
 
-if [ -e "$mount_root/merged/fl" ] || [ -L "$mount_root/merged/fl" ]; then
-    "$BB" rm -rf "$mount_root/merged/fl"
-fi
-
 if [ ! -e "$mount_root/upper/fl" ] && [ ! -L "$mount_root/upper/fl" ]; then
     "$BB" mknod "$mount_root/upper/fl" c 0 0
 fi
