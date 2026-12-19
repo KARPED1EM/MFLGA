@@ -12,7 +12,6 @@ STATE_DIR="$STATE_ROOT/namespaces"
 INFLIGHT_DIR="$STATE_ROOT/inflight"
 PROCESS_LIST="$STATE_ROOT/processes"
 SYSTEM_PACKAGES="$STATE_ROOT/system-packages"
-LOCK_FILE="$STATE_ROOT/daemon.lock"
 WORK_ROOT=/data/adb/mflga_ksu/workspaces
 SCAN_INTERVAL=1
 MAX_INFLIGHT=4
@@ -204,8 +203,6 @@ fi
 if [ -L "$STATE_ROOT" ] || [ -L "$STATE_DIR" ] || [ -L "$INFLIGHT_DIR" ]; then
     exit 0
 fi
-exec 9>"$LOCK_FILE"
-"$BB" flock -n 9 || exit 0
 "$BB" chmod 700 "$STATE_ROOT" "$STATE_DIR" "$INFLIGHT_DIR" "$LOG_DIR"
 if ! prepare_workspace_root; then
     log 'result=disabled reason=workspace-root-unavailable'
