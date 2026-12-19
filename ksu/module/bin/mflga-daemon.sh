@@ -5,18 +5,24 @@ set -u
 MODDIR=${0%/*}
 BB=/data/adb/ksu/bin/busybox
 MODULE_ROOT=${MODDIR%/bin}
-LOG_FILE="$MODULE_ROOT/log/mflga-ksu.log"
-STATE_ROOT=/metadata/mflga-ksu
+LOG_DIR="$MODULE_ROOT/log"
+LOG_FILE="$LOG_DIR/mflga-ksu.log"
+STATE_ROOT=/dev/mflga-ksu
 STATE_DIR="$STATE_ROOT/namespaces"
-STORE_DIR="$STATE_ROOT/stores"
 INFLIGHT_DIR="$STATE_ROOT/inflight"
 PROCESS_LIST="$STATE_ROOT/processes"
-TRUSTED_NS_FILE="$STATE_ROOT/trusted-namespaces"
+SYSTEM_PACKAGES="$STATE_ROOT/system-packages"
 SCAN_INTERVAL=1
 MAX_INFLIGHT=4
+MAX_ACTIVE=32
+LOG_LIMIT=262144
 
 log() {
-    printf '%s daemon %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*" >> "$LOG_FILE"
+    if [ -f "$LOG_FILE" ]; then
+        log_size=$($BB wc -c < "$LOG_FILE")
+        [ "$log_size" -lt "$LOG_LIMIT" ] || $BB mv "$LOG_FILE" "$LOG_FILE.1"
+    fi
+    $BB printf '%s daemon %s\n' "$($BB date '+%Y-%m-%dT%H:%M:%S%z')" "$*" >> "$LOG_FILE"
 }
 
 is_number() {
@@ -28,13 +34,28 @@ is_number() {
 
 is_trusted_process() {
     case "$1" in
-        system_server|com.android.phone|com.lerist.fakelocation|com.lerist.fakelocation:*|com.lerist.fakelocation.common.xposed|com.mflga.xposed)
+        system_server|zygote*|usap*|'<pre-initialized>'|android.process.*|com.android.launcher|com.android.systemui|com.android.settings|com.android.permissioncontroller|com.android.packageinstaller|com.android.phone|com.lerist.fakelocation|com.lerist.fakelocation.common.xposed|com.mflga.xposed)
             return 0
             ;;
         *)
             return 1
             ;;
     esac
+}
+
+is_system_package() {
+    [ -s "$SYSTEM_PACKAGES" ] && $BB grep -qx "$1" "$SYSTEM_PACKAGES"
+}
+
+refresh_system_packages() {
+    temporary="$SYSTEM_PACKAGES.tmp"
+    if /system/bin/pm list packages -s 2>/dev/null | $BB sed 's/^package://' > "$temporary" \
+            && [ -s "$temporary" ]; then
+        $BB mv "$temporary" "$SYSTEM_PACKAGES"
+        return 0
+    fi
+    $BB rm -f "$temporary"
+    return 1
 }
 
 namespace_alive() {
@@ -50,7 +71,7 @@ reap_stale() {
         [ -d "$state" ] || continue
         namespace=${state##*/}
         if ! namespace_alive "$namespace"; then
-            "$BB" rm -rf "$state" "$STORE_DIR/$namespace" "$INFLIGHT_DIR/$namespace"
+            "$BB" rm -rf "$state" "$INFLIGHT_DIR/$namespace"
             log "namespace=$namespace cleanup=stale"
         fi
     done
@@ -59,10 +80,9 @@ reap_stale() {
 apply_to_namespace() {
     pid=$1
     namespace=$2
-    store="$STORE_DIR/$namespace"
 
-    result=$(cat "$MODDIR/mflga-mount.sh" | "$BB" nsenter -t "$pid" -m -- /system/bin/sh -s "$namespace" "$store" 2>&1) || {
-        "$BB" rm -rf "$STATE_DIR/$namespace" "$INFLIGHT_DIR/$namespace" "$store"
+    result=$(cat "$MODDIR/mflga-mount.sh" | "$BB" nsenter -t "$pid" -m -- /system/bin/sh -s "$namespace" 2>&1) || {
+        "$BB" rm -rf "$STATE_DIR/$namespace" "$INFLIGHT_DIR/$namespace"
         log "pid=$pid uid=$uid process=$process_name namespace=$namespace result=failed detail=$result"
         return 0
     }
@@ -73,36 +93,31 @@ apply_to_namespace() {
 }
 
 if [ ! -x "$BB" ]; then
-    log 'result=disabled reason=KernelSU-BusyBox-missing'
     exit 0
 fi
 
-"$BB" mkdir -p "$STATE_DIR" "$STORE_DIR" "$INFLIGHT_DIR" "$MODULE_ROOT/log"
+"$BB" mkdir -p "$STATE_DIR" "$INFLIGHT_DIR" "$LOG_DIR"
 log "start version=$(sed -n 's/^version=//p' "$MODULE_ROOT/module.prop") overlay=$(grep -w overlay /proc/filesystems 2>/dev/null || echo unavailable) selinux=$(getenforce 2>/dev/null || echo unavailable)"
+if ! refresh_system_packages; then
+    log 'result=disabled reason=system-package-list-unavailable'
+    exit 0
+fi
 
 loop=0
 while :; do
     /system/bin/ps -A -o pid,uid,args > "$PROCESS_LIST"
-    : > "$TRUSTED_NS_FILE"
-    while IFS=' ' read -r trusted_pid trusted_uid trusted_args; do
-        is_number "$trusted_pid" || continue
-        trusted_name=${trusted_args%% *}
-        is_trusted_process "$trusted_name" || continue
-        trusted_link=$(readlink "/proc/$trusted_pid/ns/mnt" 2>/dev/null)
-        case "$trusted_link" in
-            mnt:\[*\]) trusted_namespace=${trusted_link#mnt:\[}; trusted_namespace=${trusted_namespace%\]} ;;
-            *) continue ;;
-        esac
-        printf '%s\n' "$trusted_namespace" >> "$TRUSTED_NS_FILE"
-    done < "$PROCESS_LIST"
-    inflight_count=$("$BB" find "$INFLIGHT_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | "$BB" wc -l)
+    [ $((loop % 60)) -ne 0 ] || refresh_system_packages || log 'system package list refresh failed; retaining previous list'
+    inflight_count=$($BB find "$INFLIGHT_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | $BB wc -l)
+    active_count=$($BB find "$STATE_DIR" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | $BB wc -l)
     while IFS=' ' read -r pid uid process_args; do
         is_number "$pid" || continue
         is_number "$uid" || continue
         [ "$uid" -ge 10000 ] || continue
         process_name=${process_args%% *}
         [ -n "$process_name" ] || continue
-        is_trusted_process "$process_name" && continue
+        package_name=${process_name%%:*}
+        is_trusted_process "$package_name" && continue
+        is_system_package "$package_name" && continue
         proc="/proc/$pid"
         [ -r "$proc/mountinfo" ] || continue
         namespace_link=$(readlink "$proc/ns/mnt" 2>/dev/null)
@@ -111,7 +126,7 @@ while :; do
             *) continue ;;
         esac
         [ -d "$STATE_DIR/$namespace" ] && continue
-        "$BB" grep -qx "$namespace" "$TRUSTED_NS_FILE" && continue
+        [ "$active_count" -lt "$MAX_ACTIVE" ] || continue
         if "$BB" grep ' /data ' "$proc/mountinfo" 2>/dev/null | "$BB" grep -q ' - overlay overlay '; then
             log "pid=$pid uid=$uid process=$process_name namespace=$namespace result=skipped reason=existing-overlay"
             continue
@@ -120,6 +135,7 @@ while :; do
         if "$BB" mkdir "$STATE_DIR/$namespace" 2>/dev/null && "$BB" mkdir "$INFLIGHT_DIR/$namespace" 2>/dev/null; then
             apply_to_namespace "$pid" "$namespace" &
             inflight_count=$((inflight_count + 1))
+            active_count=$((active_count + 1))
         else
             "$BB" rm -rf "$STATE_DIR/$namespace" "$INFLIGHT_DIR/$namespace"
         fi
