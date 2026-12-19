@@ -21,11 +21,9 @@ MFLGA is an Xposed integration for [Fake Location](https://fakeloc.cc/) that rem
 > **Disclaimer:** This project is for testing, education, and technical exchange only. Delete it within 24 hours of download. Keep it out of unlawful, noncompliant, or rights-infringing use. Users assume all responsibility for their use. The authors and contributors accept no liability for resulting direct or indirect consequences.
 
 <p align="center">
-  <img src="docs/assets/detector-en.webp" alt="MFLGA Detector in English" width="280">
+  <img src="docs/assets/detector-en.webp" alt="MFLGA Detector" width="280">
   <img src="docs/assets/effect-en.webp" alt="MFLGA in use" width="280">
 </p>
-
----
 
 ## Installation
 
