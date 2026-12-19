@@ -5,8 +5,16 @@ set -eu
 BB=/data/adb/ksu/bin/busybox
 TOYBOX=/system/bin/toybox
 namespace=$1
-mount_root="/mnt/mflga-data-$namespace"
+WORK_ROOT=/data/adb/mflga_ksu/workspaces
+mount_root="$WORK_ROOT/$namespace"
 data_bound=0
+
+case "$namespace" in
+    ''|*[!0-9]*)
+        echo 'invalid-namespace'
+        exit 1
+        ;;
+esac
 
 cleanup() {
     if [ "$data_bound" -eq 1 ]; then
@@ -14,9 +22,13 @@ cleanup() {
     fi
     "$TOYBOX" umount -l "$mount_root/merged" 2>/dev/null || true
     "$TOYBOX" umount -l "$mount_root/lower" 2>/dev/null || true
-    "$TOYBOX" umount "$mount_root" 2>/dev/null || true
     "$TOYBOX" rm -rf "$mount_root"
 }
+
+if [ ! -x "$BB" ] || [ ! -x "$TOYBOX" ]; then
+    echo 'runtime-unavailable'
+    exit 1
+fi
 
 trap cleanup EXIT HUP INT TERM
 
@@ -25,11 +37,17 @@ if "$BB" grep ' /data ' /proc/self/mountinfo | "$BB" grep -q ' - overlay overlay
     exit 1
 fi
 
+if [ -L "${WORK_ROOT%/*}" ] || [ ! -d "$WORK_ROOT" ] || [ -L "$WORK_ROOT" ]; then
+    echo 'workspace-root-unavailable'
+    exit 1
+fi
+
 "$TOYBOX" rm -rf "$mount_root"
-"$BB" mkdir -p "$mount_root"
-"$BB" mount -t tmpfs -o size=16m mflga_data "$mount_root"
-"$BB" mkdir -p "$mount_root/lower" "$mount_root/merged" "$mount_root/upper" "$mount_root/work"
+"$BB" mkdir -p "$mount_root" "$mount_root/lower" "$mount_root/merged" \
+    "$mount_root/upper" "$mount_root/work"
+"$BB" chmod 700 "$mount_root" "$mount_root/upper" "$mount_root/work"
 "$BB" awk '$5 ~ "^/data/" { print $5 }' /proc/self/mountinfo | "$BB" sort > "$mount_root/mountpoints"
+"$BB" chmod 600 "$mount_root/mountpoints"
 "$BB" mount --rbind /data "$mount_root/lower"
 "$BB" mount --make-rslave "$mount_root/lower"
 "$BB" mount -t overlay overlay -o "lowerdir=$mount_root/lower,upperdir=$mount_root/upper,workdir=$mount_root/work,userxattr" "$mount_root/merged"
@@ -56,6 +74,16 @@ while IFS= read -r mountpoint; do
     "$BB" mount --rbind "$source" "$target"
     "$BB" mount --make-rslave "$target"
 done < "$mount_root/mountpoints"
+
+for relative in /user /user_de; do
+    source="$mount_root/lower$relative"
+    target="$mount_root/merged$relative"
+    [ -d "$source" ] || continue
+    "$BB" grep -q " $target " /proc/self/mountinfo 2>/dev/null && continue
+    "$BB" mkdir -p "$target"
+    "$BB" mount --rbind "$source" "$target"
+    "$BB" mount --make-rslave "$target"
+done
 
 if [ ! -e "$mount_root/upper/fl" ] && [ ! -L "$mount_root/upper/fl" ]; then
     "$BB" mknod "$mount_root/upper/fl" c 0 0

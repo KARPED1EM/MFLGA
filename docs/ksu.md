@@ -15,7 +15,7 @@ ksu/module/bin/mflga-unmount.sh
 
 ## Namespace policy
 
-The daemon scans the process table once per second. It applies the private view to application UIDs at or above `10000` and skips these trusted process names:
+The daemon scans the process table once per second. It applies the private view to application UIDs at or above `10000`, skips system packages from PackageManager, and skips these trusted process names:
 
 ```text
 system_server
@@ -26,22 +26,23 @@ com.lerist.fakelocation.common.xposed
 com.mflga.xposed
 ```
 
-The daemon also skips namespaces already using an OverlayFS `/data` mount and limits concurrent namespace setup to four operations.
+The daemon also skips namespaces already using an OverlayFS `/data` mount, limits four concurrent setup operations, and keeps at most 32 active namespaces.
 
 ## Mount construction
 
 For each eligible mount namespace, `mflga-mount.sh`:
 
-1. Creates a private mount root under `/mnt`.
+1. Creates a private mount root under the protected workspace.
 2. Bind mounts `/data` as the lower tree.
-3. Creates a 16 MB tmpfs workspace.
-4. Builds an OverlayFS merged tree with per namespace upper and work directories under `/metadata/mflga-ksu`.
+3. Creates a protected workspace under `/data/adb/mflga_ksu/workspaces/<namespace>`.
+4. Builds an OverlayFS merged tree with per namespace upper and work directories on the data filesystem, preserving `/data` capacity reporting.
 5. Reattaches existing `/data` directory mountpoints outside `/data/fl`.
-6. Creates an OverlayFS whiteout for `fl`.
-7. Bind mounts the merged tree over `/data` inside the target namespace.
-8. Verifies that `/data/fl` is absent from the target namespace.
+6. Reattaches `/data/user` and `/data/user_de` from the lower tree so application writes retain their normal persistence.
+7. Creates an OverlayFS whiteout for `fl`.
+8. Bind mounts the merged tree over `/data` inside the target namespace.
+9. Verifies that `/data/fl` is absent from the target namespace.
 
-The source directory and its bytes remain unchanged. Namespace state, mount stores, and logs live under `/metadata/mflga-ksu` and the module log directory.
+The source directory and its bytes remain unchanged. Namespace state lives under `/dev/mflga-ksu`; mount storage lives in the protected workspace. The daemon keeps one upper layer below 256 MB, caps the aggregate at 512 MB, requires 1 GB of free `/data` space before creating a namespace, removes stale workspaces, and unmounts a namespace when its upper layer exceeds the per namespace cap. The module log remains under the module directory.
 
 ## Lifecycle
 

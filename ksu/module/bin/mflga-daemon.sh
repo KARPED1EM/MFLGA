@@ -12,9 +12,13 @@ STATE_DIR="$STATE_ROOT/namespaces"
 INFLIGHT_DIR="$STATE_ROOT/inflight"
 PROCESS_LIST="$STATE_ROOT/processes"
 SYSTEM_PACKAGES="$STATE_ROOT/system-packages"
+WORK_ROOT=/data/adb/mflga_ksu/workspaces
 SCAN_INTERVAL=1
 MAX_INFLIGHT=4
 MAX_ACTIVE=32
+MAX_UPPER_KB=262144
+MAX_TOTAL_UPPER_KB=524288
+MIN_DATA_AVAILABLE_KB=1048576
 LOG_LIMIT=262144
 PACKAGE_READY_ATTEMPTS=60
 PACKAGE_READY_INTERVAL=1
@@ -47,6 +51,56 @@ is_trusted_process() {
 
 is_system_package() {
     [ -s "$SYSTEM_PACKAGES" ] && $BB grep -qx "$1" "$SYSTEM_PACKAGES"
+}
+
+remove_namespace_state() {
+    namespace=$1
+    "$BB" rm -rf "$STATE_DIR/$namespace" "$INFLIGHT_DIR/$namespace" "$WORK_ROOT/$namespace"
+}
+
+workspace_in_use() {
+    workspace=$1
+    for proc in /proc/[0-9]*; do
+        "$BB" grep -q "upperdir=$workspace/upper" "$proc/mountinfo" 2>/dev/null && return 0
+    done
+    return 1
+}
+
+workspace_total_kb() {
+    total=0
+    for upper in "$WORK_ROOT"/*/upper; do
+        [ -d "$upper" ] || continue
+        size=$($BB du -sk "$upper" 2>/dev/null | $BB awk 'NR == 1 { print $1 }')
+        is_number "$size" || continue
+        total=$((total + size))
+    done
+    echo "$total"
+}
+
+has_workspace_headroom() {
+    available=$($BB df -k /data 2>/dev/null | $BB awk 'NR == 2 { print $4 }')
+    total=$(workspace_total_kb)
+    is_number "$available" && is_number "$total" \
+        && [ "$available" -ge "$MIN_DATA_AVAILABLE_KB" ] \
+        && [ "$total" -lt "$MAX_TOTAL_UPPER_KB" ]
+}
+
+prepare_workspace_root() {
+    "$BB" mkdir -p "$WORK_ROOT"
+    "$BB" chmod 700 "$WORK_ROOT"
+    [ -d "$WORK_ROOT" ] && [ ! -L "$WORK_ROOT" ]
+}
+
+cleanup_unclaimed_workspaces() {
+    for workspace in "$WORK_ROOT"/*; do
+        [ -d "$workspace" ] || continue
+        namespace=${workspace##*/}
+        is_number "$namespace" || continue
+        [ -e "$STATE_DIR/$namespace" ] && continue
+        workspace_in_use "$workspace" && continue
+        "$BB" rm -rf "$workspace"
+        log "namespace=$namespace cleanup=unclaimed-workspace"
+    done
 }
 
 refresh_system_packages() {
@@ -85,9 +139,31 @@ reap_stale() {
         [ -d "$state" ] || continue
         namespace=${state##*/}
         if ! namespace_alive "$namespace"; then
-            "$BB" rm -rf "$state" "$INFLIGHT_DIR/$namespace"
+            remove_namespace_state "$namespace"
             log "namespace=$namespace cleanup=stale"
         fi
+    done
+}
+
+enforce_workspace_limits() {
+    for state in "$STATE_DIR"/*; do
+        [ -d "$state" ] || continue
+        namespace=${state##*/}
+        workspace="$WORK_ROOT/$namespace"
+        [ -d "$workspace/upper" ] || continue
+        size=$($BB du -sk "$workspace/upper" 2>/dev/null | $BB awk 'NR == 1 { print $1 }')
+        is_number "$size" || continue
+        [ "$size" -le "$MAX_UPPER_KB" ] || {
+            result=stale
+            owner_pid=$(sed -n 's/^pid=\([^ ]*\).*/\1/p' "$state/owner" 2>/dev/null)
+            if is_number "$owner_pid" && [ "$(readlink "/proc/$owner_pid/ns/mnt" 2>/dev/null)" = "mnt:[$namespace]" ]; then
+                result=$(cat "$MODDIR/mflga-unmount.sh" | "$BB" nsenter -t "$owner_pid" -m -- /system/bin/sh -s "$namespace" "$namespace" 2>&1) || true
+                log "pid=$owner_pid namespace=$namespace cleanup=workspace-limit size_kb=$size result=$result"
+            fi
+            case "$result" in
+                removed\ namespace=*|not-owned-mount|stale) remove_namespace_state "$namespace" ;;
+            esac
+        }
     done
 }
 
@@ -95,8 +171,8 @@ apply_to_namespace() {
     pid=$1
     namespace=$2
 
-    result=$(cat "$MODDIR/mflga-mount.sh" | "$BB" nsenter -t "$pid" -m -- /system/bin/sh -s "$namespace" 2>&1) || {
-        "$BB" rm -rf "$STATE_DIR/$namespace" "$INFLIGHT_DIR/$namespace"
+    result=$(cat "$MODDIR/mflga-mount.sh" | "$BB" nsenter -t "$pid" -m -- /system/bin/sh -s "$namespace" "$namespace" 2>&1) || {
+        remove_namespace_state "$namespace"
         log "pid=$pid uid=$uid process=$process_name namespace=$namespace result=failed detail=$result"
         return 0
     }
@@ -110,7 +186,20 @@ if [ ! -x "$BB" ]; then
     exit 0
 fi
 
+if [ -L "$STATE_ROOT" ] || [ -L "${WORK_ROOT%/*}" ]; then
+    exit 0
+fi
+
 "$BB" mkdir -p "$STATE_DIR" "$INFLIGHT_DIR" "$LOG_DIR"
+if [ -L "$STATE_ROOT" ] || [ -L "$STATE_DIR" ] || [ -L "$INFLIGHT_DIR" ]; then
+    exit 0
+fi
+"$BB" chmod 700 "$STATE_ROOT" "$STATE_DIR" "$INFLIGHT_DIR" "$LOG_DIR"
+if ! prepare_workspace_root; then
+    log 'result=disabled reason=workspace-root-unavailable'
+    exit 0
+fi
+cleanup_unclaimed_workspaces
 log "start version=$(sed -n 's/^version=//p' "$MODULE_ROOT/module.prop") overlay=$(grep -w overlay /proc/filesystems 2>/dev/null || echo unavailable) selinux=$(getenforce 2>/dev/null || echo unavailable)"
 if ! wait_for_system_packages; then
     log 'result=disabled reason=system-package-list-unavailable'
@@ -141,6 +230,7 @@ while :; do
         esac
         [ -d "$STATE_DIR/$namespace" ] && continue
         [ "$active_count" -lt "$MAX_ACTIVE" ] || continue
+        has_workspace_headroom || continue
         if "$BB" grep ' /data ' "$proc/mountinfo" 2>/dev/null | "$BB" grep -q ' - overlay overlay '; then
             log "pid=$pid uid=$uid process=$process_name namespace=$namespace result=skipped reason=existing-overlay"
             continue
@@ -156,6 +246,10 @@ while :; do
     done < "$PROCESS_LIST"
 
     loop=$((loop + 1))
-    [ $((loop % 30)) -eq 0 ] && reap_stale
+    [ $((loop % 5)) -eq 0 ] && enforce_workspace_limits
+    if [ $((loop % 30)) -eq 0 ]; then
+        reap_stale
+        cleanup_unclaimed_workspaces
+    fi
     "$BB" sleep "$SCAN_INTERVAL"
 done
