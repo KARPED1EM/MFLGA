@@ -1,0 +1,6 @@
+id=mflga_ksu
+name=MFLGA KSU
+version=0.1.0
+versionCode=1
+author=MFLGA
+description=Process-scoped filesystem view that hides Fake Location's private data path from ordinary app processes without changing the source data.

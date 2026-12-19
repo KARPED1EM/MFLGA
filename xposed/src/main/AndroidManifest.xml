@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application
+        android:allowBackup="false"
+        android:description="@string/module_description"
+        android:icon="@drawable/ic_mflga"
+        android:label="@string/app_name"
+        android:roundIcon="@drawable/ic_mflga">
+        <service
+            android:name=".binder.BinderBrokerService"
+            android:exported="true">
+        </service>
+    </application>
+</manifest>

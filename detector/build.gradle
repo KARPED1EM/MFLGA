@@ -1,0 +1,64 @@
+plugins {
+    alias(libs.plugins.android.application)
+}
+
+def mflgaVersionName = providers.gradleProperty('mflgaDetectorVersionName').getOrElse('0.3.5')
+def mflgaVersionCode = providers.gradleProperty('mflgaDetectorVersionCode').map { it.toInteger() }.getOrElse(8)
+def mflgaGitHash = providers.gradleProperty('mflgaGitHash').getOrElse('local')
+
+android {
+    namespace = 'com.mflga.detector'
+    compileSdk = 36
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    defaultConfig {
+        applicationId = 'com.mflga.detector'
+        minSdk = 35
+        targetSdk = 36
+        versionCode = mflgaVersionCode
+        versionName = mflgaVersionName
+        buildConfigField 'String', 'MFLGA_GIT_HASH', "\"${mflgaGitHash}\""
+    }
+
+    buildTypes {
+        debug {
+            versionNameSuffix = "-${mflgaGitHash}"
+        }
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            vcsInfo.include = false
+        }
+    }
+}
+
+// Keep domain tests runnable offline with the JDK alone.
+def checks = [checkHistoryPeriods: 'HistoryPeriods', checkSignals: 'Signal']
+def testClasses = tasks.register('compileDomainChecks', JavaCompile) {
+    checks.values().each { name ->
+        source "src/main/java/com/mflga/detector/${name}.java",
+               "src/domainTest/java/com/mflga/detector/${name}Test.java"
+    }
+    classpath = files()
+    options.release = 17
+    destinationDirectory = layout.buildDirectory.dir('domainChecks')
+}
+
+checks.each { taskName, name ->
+    def runCheck = tasks.register(taskName, JavaExec) {
+        group = 'verification'
+        classpath = files(testClasses)
+        mainClass = "com.mflga.detector.${name}Test"
+    }
+    tasks.named('check') { dependsOn runCheck }
+    tasks.withType(Test).configureEach { dependsOn runCheck }
+}

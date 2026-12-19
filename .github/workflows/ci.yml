@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  debug:
+    name: Build debug artifacts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK components
+        shell: bash
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Read build identity
+        id: identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          hash="${GITHUB_SHA:0:7}"
+          xposed_version="$(sed -n 's/^mflgaXposedVersionName=//p' gradle.properties)"
+          detector_version="$(sed -n 's/^mflgaDetectorVersionName=//p' gradle.properties)"
+          ksu_version="$(sed -n 's/^mflgaKsuVersion=//p' gradle.properties)"
+          test -n "$xposed_version"
+          test -n "$detector_version"
+          test -n "$ksu_version"
+          echo "hash=$hash" >> "$GITHUB_OUTPUT"
+          echo "xposed_version=$xposed_version" >> "$GITHUB_OUTPUT"
+          echo "detector_version=$detector_version" >> "$GITHUB_OUTPUT"
+          echo "ksu_version=$ksu_version" >> "$GITHUB_OUTPUT"
+
+      - name: Build Android debug packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            -PmflgaXposedVersionName="${{ steps.identity.outputs.xposed_version }}" \
+            -PmflgaDetectorVersionName="${{ steps.identity.outputs.detector_version }}" \
+            -PmflgaGitHash="${{ steps.identity.outputs.hash }}" \
+            :xposed:testDebugUnitTest :detector:testDebugUnitTest :detector:check \
+            :xposed:assembleDebug :detector:assembleDebug
+
+      - name: Sign main branch debug APKs
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          XPOSED_DEBUG_KEYSTORE_B64: ${{ secrets.MFLGA_XPOSED_DEBUG_KEYSTORE_B64 }}
+          XPOSED_DEBUG_STORE_PASSWORD: ${{ secrets.MFLGA_XPOSED_DEBUG_STORE_PASSWORD }}
+          XPOSED_DEBUG_KEY_ALIAS: ${{ secrets.MFLGA_XPOSED_DEBUG_KEY_ALIAS }}
+          XPOSED_DEBUG_KEY_PASSWORD: ${{ secrets.MFLGA_XPOSED_DEBUG_KEY_PASSWORD }}
+          DETECTOR_DEBUG_KEYSTORE_B64: ${{ secrets.MFLGA_DETECTOR_DEBUG_KEYSTORE_B64 }}
+          DETECTOR_DEBUG_STORE_PASSWORD: ${{ secrets.MFLGA_DETECTOR_DEBUG_STORE_PASSWORD }}
+          DETECTOR_DEBUG_KEY_ALIAS: ${{ secrets.MFLGA_DETECTOR_DEBUG_KEY_ALIAS }}
+          DETECTOR_DEBUG_KEY_PASSWORD: ${{ secrets.MFLGA_DETECTOR_DEBUG_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          xposed_keystore="$RUNNER_TEMP/mflga-xposed-debug.jks"
+          detector_keystore="$RUNNER_TEMP/mflga-detector-debug.jks"
+          ./.github/scripts/decode-keystore.sh XPOSED_DEBUG_KEYSTORE_B64 "$xposed_keystore"
+          ./.github/scripts/decode-keystore.sh DETECTOR_DEBUG_KEYSTORE_B64 "$detector_keystore"
+          ./.github/scripts/sign-apk.sh \
+            xposed/build/outputs/apk/debug/xposed-debug.apk \
+            "$RUNNER_TEMP/xposed-debug-signed.apk" \
+            "$xposed_keystore" "$XPOSED_DEBUG_KEY_ALIAS" \
+            XPOSED_DEBUG_STORE_PASSWORD XPOSED_DEBUG_KEY_PASSWORD
+          ./.github/scripts/sign-apk.sh \
+            detector/build/outputs/apk/debug/detector-debug.apk \
+            "$RUNNER_TEMP/detector-debug-signed.apk" \
+            "$detector_keystore" "$DETECTOR_DEBUG_KEY_ALIAS" \
+            DETECTOR_DEBUG_STORE_PASSWORD DETECTOR_DEBUG_KEY_PASSWORD
+          mv "$RUNNER_TEMP/xposed-debug-signed.apk" xposed/build/outputs/apk/debug/xposed-debug.apk
+          mv "$RUNNER_TEMP/detector-debug-signed.apk" detector/build/outputs/apk/debug/detector-debug.apk
+
+      - name: Build KSU debug package
+        shell: pwsh
+        run: |
+          ./ksu/build.ps1 `
+            -OutputPath "$env:RUNNER_TEMP/mflga-ksu-debug-${{ steps.identity.outputs.ksu_version }}-${{ steps.identity.outputs.hash }}.zip" `
+            -Version "${{ steps.identity.outputs.ksu_version }}" `
+            -BuildType debug `
+            -GitHash "${{ steps.identity.outputs.hash }}"
+
+      - name: Collect artifacts and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/mflga-debug"
+          mkdir -p "$dist"
+          cp xposed/build/outputs/apk/debug/xposed-debug.apk "$dist/mflga-xposed-debug-${{ steps.identity.outputs.xposed_version }}-${{ steps.identity.outputs.hash }}.apk"
+          cp detector/build/outputs/apk/debug/detector-debug.apk "$dist/mflga-detector-debug-${{ steps.identity.outputs.detector_version }}-${{ steps.identity.outputs.hash }}.apk"
+          cp "$RUNNER_TEMP/mflga-ksu-debug-${{ steps.identity.outputs.ksu_version }}-${{ steps.identity.outputs.hash }}.zip" "$dist/mflga-ksu-debug-${{ steps.identity.outputs.ksu_version }}-${{ steps.identity.outputs.hash }}.zip"
+          (cd "$dist" && sha256sum * > SHA256SUMS)
+
+      - name: Upload debug artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: mflga-debug-${{ steps.identity.outputs.hash }}
+          path: ${{ runner.temp }}/mflga-debug
+          if-no-files-found: error
+          retention-days: 14

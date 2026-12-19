@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#1B1D23</color>
+    <color name="muted">#5D6470</color>
+    <color name="paper">#F4F5F7</color>
+    <color name="card">#FFFFFF</color>
+    <color name="divider">#E7E9ED</color>
+    <color name="link">#345778</color>
+    <color name="highlight">#E0EAF5</color>
+    <color name="selection">#FFF4D6</color>
+    <color name="selection_ink">#805300</color>
+    <color name="destructive">#BD2D23</color>
+    <color name="detected">#B92310</color>
+    <color name="not_detected">#007955</color>
+    <color name="unavailable">#000000</color>
+</resources>

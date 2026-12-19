@@ -1,0 +1,152 @@
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      xposed_version:
+        description: Xposed release version override; leave empty to use gradle.properties
+        required: false
+        type: string
+      detector_version:
+        description: Detector release version override; leave empty to use gradle.properties
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish release packages
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+    steps:
+      - name: Require the main branch
+        shell: bash
+        run: test "$GITHUB_REF" = refs/heads/main
+
+      - name: Check out source
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK components
+        shell: bash
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Read release identity
+        id: identity
+        shell: bash
+        env:
+          XPOSED_VERSION_INPUT: ${{ inputs.xposed_version }}
+          DETECTOR_VERSION_INPUT: ${{ inputs.detector_version }}
+        run: |
+          set -euo pipefail
+          xposed_version="${XPOSED_VERSION_INPUT:-$(sed -n 's/^mflgaXposedVersionName=//p' gradle.properties)}"
+          detector_version="${DETECTOR_VERSION_INPUT:-$(sed -n 's/^mflgaDetectorVersionName=//p' gradle.properties)}"
+          ksu_version="$(sed -n 's/^mflgaKsuVersion=//p' gradle.properties)"
+          [[ "$xposed_version" =~ ^[0-9]+(\.[0-9]+)*$ ]]
+          [[ "$detector_version" =~ ^[0-9]+(\.[0-9]+)*$ ]]
+          test -n "$xposed_version"
+          test -n "$detector_version"
+          test -n "$ksu_version"
+          echo "xposed_version=$xposed_version" >> "$GITHUB_OUTPUT"
+          echo "detector_version=$detector_version" >> "$GITHUB_OUTPUT"
+          echo "ksu_version=$ksu_version" >> "$GITHUB_OUTPUT"
+          echo "tag=mflga-xposed-$xposed_version-detector-$detector_version" >> "$GITHUB_OUTPUT"
+
+      - name: Run Android unit checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace :xposed:testDebugUnitTest :detector:testDebugUnitTest :detector:check
+
+      - name: Build Android release packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace \
+            -PmflgaXposedVersionName="${{ steps.identity.outputs.xposed_version }}" \
+            -PmflgaDetectorVersionName="${{ steps.identity.outputs.detector_version }}" \
+            :xposed:assembleRelease :detector:assembleRelease
+
+      - name: Sign Android release APKs
+        shell: bash
+        env:
+          XPOSED_RELEASE_KEYSTORE_B64: ${{ secrets.MFLGA_XPOSED_RELEASE_KEYSTORE_B64 }}
+          XPOSED_RELEASE_STORE_PASSWORD: ${{ secrets.MFLGA_XPOSED_RELEASE_STORE_PASSWORD }}
+          XPOSED_RELEASE_KEY_ALIAS: ${{ secrets.MFLGA_XPOSED_RELEASE_KEY_ALIAS }}
+          XPOSED_RELEASE_KEY_PASSWORD: ${{ secrets.MFLGA_XPOSED_RELEASE_KEY_PASSWORD }}
+          DETECTOR_RELEASE_KEYSTORE_B64: ${{ secrets.MFLGA_DETECTOR_RELEASE_KEYSTORE_B64 }}
+          DETECTOR_RELEASE_STORE_PASSWORD: ${{ secrets.MFLGA_DETECTOR_RELEASE_STORE_PASSWORD }}
+          DETECTOR_RELEASE_KEY_ALIAS: ${{ secrets.MFLGA_DETECTOR_RELEASE_KEY_ALIAS }}
+          DETECTOR_RELEASE_KEY_PASSWORD: ${{ secrets.MFLGA_DETECTOR_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          xposed_keystore="$RUNNER_TEMP/mflga-xposed-release.jks"
+          detector_keystore="$RUNNER_TEMP/mflga-detector-release.jks"
+          ./.github/scripts/decode-keystore.sh XPOSED_RELEASE_KEYSTORE_B64 "$xposed_keystore"
+          ./.github/scripts/decode-keystore.sh DETECTOR_RELEASE_KEYSTORE_B64 "$detector_keystore"
+          mkdir -p "$RUNNER_TEMP/mflga-signed"
+          ./.github/scripts/sign-apk.sh \
+            xposed/build/outputs/apk/release/xposed-release-unsigned.apk \
+            "$RUNNER_TEMP/mflga-signed/xposed-release.apk" \
+            "$xposed_keystore" "$XPOSED_RELEASE_KEY_ALIAS" \
+            XPOSED_RELEASE_STORE_PASSWORD XPOSED_RELEASE_KEY_PASSWORD
+          ./.github/scripts/sign-apk.sh \
+            detector/build/outputs/apk/release/detector-release-unsigned.apk \
+            "$RUNNER_TEMP/mflga-signed/detector-release.apk" \
+            "$detector_keystore" "$DETECTOR_RELEASE_KEY_ALIAS" \
+            DETECTOR_RELEASE_STORE_PASSWORD DETECTOR_RELEASE_KEY_PASSWORD
+
+      - name: Build KSU release package
+        shell: pwsh
+        run: |
+          ./ksu/build.ps1 `
+            -OutputPath "$env:RUNNER_TEMP/mflga-ksu-release-${{ steps.identity.outputs.ksu_version }}.zip" `
+            -Version "${{ steps.identity.outputs.ksu_version }}" `
+            -BuildType release
+
+      - name: Collect release artifacts and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/mflga-release"
+          mkdir -p "$dist"
+          cp "$RUNNER_TEMP/mflga-signed/xposed-release.apk" "$dist/mflga-xposed-${{ steps.identity.outputs.xposed_version }}.apk"
+          cp "$RUNNER_TEMP/mflga-signed/detector-release.apk" "$dist/mflga-detector-${{ steps.identity.outputs.detector_version }}.apk"
+          cp "$RUNNER_TEMP/mflga-ksu-release-${{ steps.identity.outputs.ksu_version }}.zip" "$dist/mflga-ksu-${{ steps.identity.outputs.ksu_version }}.zip"
+          (cd "$dist" && sha256sum * > SHA256SUMS)
+
+      - name: Upload release build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: mflga-release-xposed-${{ steps.identity.outputs.xposed_version }}-detector-${{ steps.identity.outputs.detector_version }}
+          path: ${{ runner.temp }}/mflga-release
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release create "${{ steps.identity.outputs.tag }}" \
+            --target "$GITHUB_SHA" \
+            --title "MFLGA Xposed ${{ steps.identity.outputs.xposed_version }} · Detector ${{ steps.identity.outputs.detector_version }} · KSU ${{ steps.identity.outputs.ksu_version }}" \
+            --generate-notes \
+            "$RUNNER_TEMP/mflga-release"/*

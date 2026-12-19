@@ -1,0 +1,43 @@
+# Gradle, Kotlin and Android SDK state
+.gradle/
+.kotlin/
+local.properties
+/build/
+/*/build/
+
+# Compiled files and distribution packages
+*.class
+*.dex
+*.apk
+*.apk.idsig
+*.aab
+*.aar
+*.jar
+!/gradle/wrapper/gradle-wrapper.jar
+*.zip
+
+# Local signing material
+*.jks
+*.keystore
+*.p12
+keystore.properties
+signing.properties
+
+# Local reference samples (not build inputs)
+/vendor/
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.iml
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+*.hprof

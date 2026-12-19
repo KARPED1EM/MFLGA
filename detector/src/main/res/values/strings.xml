@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">MFLGA Detector</string>
+    <string name="author" translatable="false">KARPED1EM</string>
+    <string name="version" translatable="false">%1$s · %2$s · %3$s</string>
+    <string name="debug_build" translatable="false">Debug</string>
+    <string name="release_build" translatable="false">Release</string>
+    <string name="english" translatable="false">English</string>
+    <string name="simplified_chinese" translatable="false">简体中文</string>
+    <string name="traditional_chinese" translatable="false">繁體中文</string>
+    <string name="system_language">System default</string>
+    <string name="change_language">Change language</string>
+    <string name="author_profile">Author: %1$s. Open GitHub profile</string>
+    <string name="project_repository">Open project on GitHub</string>
+    <string name="no_browser">No app can open this link</string>
+    <string name="detector_description">Check for Fake Location and review signal changes</string>
+    <string name="monitor_channel">Background monitoring</string>
+    <string name="notification_body">Monitoring in the background. Tap to view FL signal history</string>
+    <string name="monitor_permission">Allow location access in Android Settings</string>
+    <string name="monitor_location_off">Turn on location to start checking</string>
+    <string name="monitor_starting">Getting fresh readings…</string>
+    <string name="status_last">Last known result</string>
+    <string name="overview_detected">Fake Location detected</string>
+    <string name="overview_absent">Fake Location not detected</string>
+    <string name="overview_unavailable">Cannot check for Fake Location</string>
+    <string name="overview_partial">Some checks could not run. The result is inconclusive</string>
+    <string name="overview_mock">A mock location was reported. Its source is unknown</string>
+    <string name="signals_title">Signal details</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
+    <string name="signal_mock">Mock location flag</string>
+    <string name="signal_install">Fake Location</string>
+    <string name="signal_xposed">FL-Xposed</string>
+    <string name="status_detected">Detected</string>
+    <string name="status_not_detected">Not detected</string>
+    <string name="status_unavailable">Unavailable</string>
+    <string name="status_inconclusive">Inconclusive</string>
+    <string name="reason_installed">Installed version</string>
+    <string name="reason_no_package">App not found</string>
+    <string name="reason_handle">Service found</string>
+    <string name="reason_no_handle">Service not visible to this app</string>
+    <string name="monitor_denied">Android blocked background monitoring. Check location access and reopen the app</string>
+    <string name="monitor_storage">Monitoring stopped. Check available storage and reopen the app</string>
+    <string name="readings_failed">Could not load readings</string>
+    <string name="location_unavailable">No location provider is available</string>
+    <string name="reason_timestamp">Recorded timestamp</string>
+    <string name="reason_no_timestamp">No timestamp recorded</string>
+    <string name="reason_invalid_timestamp">Invalid timestamp</string>
+    <string name="reason_directory">The directory is visible</string>
+    <string name="reason_path">The path exists but is not a directory</string>
+    <string name="reason_no_path">The path was not found</string>
+    <string name="reason_mock">A recent location was marked as mock</string>
+    <string name="reason_no_mock">No mock flag on recent locations</string>
+    <string name="reason_no_fix">No location sample in the last 15 seconds</string>
+    <string name="reason_denied">Android restricted access to this check</string>
+    <string name="reason_query">The query failed</string>
+    <string name="event_details">Before: %1$s\nAfter: %2$s</string>
+    <string name="metric_number" translatable="false">%1$d</string>
+    <string name="history_clear">Clear history</string>
+    <string name="history_confirm">Clear all history?</string>
+    <string name="history_warning">This permanently deletes all recorded changes. Current readings and monitoring will not change</string>
+    <string name="history_failed">Could not clear history</string>
+    <string name="period_future">Ahead of device time</string>
+    <string name="period_hour">Last hour</string>
+    <string name="period_today">Today</string>
+    <string name="period_yesterday">Yesterday</string>
+    <string name="period_week">This week</string>
+    <string name="period_month">This month</string>
+    <string name="period_30_days">Last 30 days</string>
+    <string name="period_earlier">Earlier</string>
+    <string name="signals_empty">No readings yet</string>
+    <string name="group_apps">Installed apps</string>
+    <string name="group_binder">Binder services</string>
+    <string name="group_location">Location readings</string>
+    <string name="group_system">System settings and paths</string>
+    <string name="history_recent">Recent changes</string>
+    <string name="history_empty">No signal changes yet</string>
+    <string name="language_title">App language</string>
+    <string name="dialog_close">Close</string>
+    <string name="dialog_cancel">Cancel</string>
+    <string name="dialog_clear">Clear</string>
+    <string name="history_latest">New changes</string>
+    <string name="back_to_top">Back to top</string>
+    <string name="back_to_latest">Back to top to see new changes</string>
+    <string name="history_read_failed">Could not load changes</string>
+    <string name="count_detected">Detected: %1$d</string>
+    <string name="group_none_detected">None detected</string>
+    <string name="count_unavailable">Unavailable: %1$d</string>
+</resources>
