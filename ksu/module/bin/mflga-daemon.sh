@@ -147,6 +147,7 @@ reap_stale() {
     for state in "$STATE_DIR"/*; do
         [ -d "$state" ] || continue
         namespace=${state##*/}
+        [ -d "$INFLIGHT_DIR/$namespace" ] && continue
         if ! namespace_alive "$namespace"; then
             remove_namespace_state "$namespace"
             log "namespace=$namespace cleanup=stale"
@@ -243,6 +244,7 @@ while :; do
         if [ -d "$STATE_DIR/$namespace" ]; then
             namespace_has_overlay "$proc" "$namespace" && continue
             remove_namespace_state "$namespace"
+            active_count=$((active_count - 1))
         fi
         [ "$active_count" -lt "$MAX_ACTIVE" ] || continue
         has_workspace_headroom || continue
