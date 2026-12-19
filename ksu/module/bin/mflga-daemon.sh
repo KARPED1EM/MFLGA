@@ -12,6 +12,7 @@ STATE_DIR="$STATE_ROOT/namespaces"
 INFLIGHT_DIR="$STATE_ROOT/inflight"
 PROCESS_LIST="$STATE_ROOT/processes"
 SYSTEM_PACKAGES="$STATE_ROOT/system-packages"
+LOCK_FILE="$STATE_ROOT/daemon.lock"
 WORK_ROOT=/data/adb/mflga_ksu/workspaces
 SCAN_INTERVAL=1
 MAX_INFLIGHT=4
@@ -134,6 +135,14 @@ namespace_alive() {
     return 1
 }
 
+namespace_has_overlay() {
+    proc=$1
+    namespace=$2
+    workspace="$WORK_ROOT/$namespace"
+    "$BB" grep " /data " "$proc/mountinfo" 2>/dev/null \
+        | "$BB" grep -q " - overlay overlay .*upperdir=$workspace/upper"
+}
+
 reap_stale() {
     for state in "$STATE_DIR"/*; do
         [ -d "$state" ] || continue
@@ -194,6 +203,8 @@ fi
 if [ -L "$STATE_ROOT" ] || [ -L "$STATE_DIR" ] || [ -L "$INFLIGHT_DIR" ]; then
     exit 0
 fi
+exec 9>"$LOCK_FILE"
+"$BB" flock -n 9 || exit 0
 "$BB" chmod 700 "$STATE_ROOT" "$STATE_DIR" "$INFLIGHT_DIR" "$LOG_DIR"
 if ! prepare_workspace_root; then
     log 'result=disabled reason=workspace-root-unavailable'
@@ -228,7 +239,11 @@ while :; do
             mnt:\[*\]) namespace=${namespace_link#mnt:\[}; namespace=${namespace%\]} ;;
             *) continue ;;
         esac
-        [ -d "$STATE_DIR/$namespace" ] && continue
+        [ -d "$INFLIGHT_DIR/$namespace" ] && continue
+        if [ -d "$STATE_DIR/$namespace" ]; then
+            namespace_has_overlay "$proc" "$namespace" && continue
+            remove_namespace_state "$namespace"
+        fi
         [ "$active_count" -lt "$MAX_ACTIVE" ] || continue
         has_workspace_headroom || continue
         if "$BB" grep ' /data ' "$proc/mountinfo" 2>/dev/null | "$BB" grep -q ' - overlay overlay '; then

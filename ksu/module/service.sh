@@ -13,4 +13,3 @@ fi
 
 "$BB" mkdir -p "$LOG_DIR"
 "$BB" nohup /system/bin/sh "$MODDIR/bin/mflga-daemon.sh" >> "$LOG_FILE" 2>&1 &
-"$BB" nohup /system/bin/sh "$MODDIR/bin/mflga-daemon.sh" >> "$LOG_FILE" 2>&1 &
