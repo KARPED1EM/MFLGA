@@ -58,7 +58,7 @@ Detector 不是必需组件。安装后可以观察 Fake Location 的安装状�
 | 项目 | 版本 | SHA-256 |
 | --- | --- | --- |
 | 设备系统 | `PYB110_17.0.2.301(CN01)` | N/A |
-| 内核 | `6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k` | N/A |
+| 内核 | `6.18.21-android17-5-g5489049a8442-ab16881216-4k` | N/A |
 | KernelSU-Next | `v3.4.2` | `774a5511f7034a4930e881114e202319cbdc34c5aaaa5c7c6b6d2902364e4c58` |
 | Vector | `v2.2 (3118-91e77e43-JingMatrix-Vector)` | `5237ab05720674d209db1e3597e15df5f3dd6717d196fa0f02b11fb9aab3ff47`（manager.apk） |
 | HMA-OSS | `oss-179` | `f95d45cc2e286dd2f70b48e5ec96be1d8f74be9b2eae8d8587773b952568d90e` |
