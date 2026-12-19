@@ -49,18 +49,14 @@ jobs:
           release_version="$RELEASE_VERSION_INPUT"
           xposed_version="$(sed -n 's/^mflgaXposedVersionName=//p' gradle.properties)"
           detector_version="$(sed -n 's/^mflgaDetectorVersionName=//p' gradle.properties)"
-          ksu_version="$(sed -n 's/^mflgaKsuVersion=//p' gradle.properties)"
           [[ "$release_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$xposed_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$detector_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          [[ "$ksu_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           test -n "$xposed_version"
           test -n "$detector_version"
-          test -n "$ksu_version"
           echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
           echo "xposed_version=$xposed_version" >> "$GITHUB_OUTPUT"
           echo "detector_version=$detector_version" >> "$GITHUB_OUTPUT"
-          echo "ksu_version=$ksu_version" >> "$GITHUB_OUTPUT"
           echo "tag=v$release_version" >> "$GITHUB_OUTPUT"
 
       - name: Refuse an existing release tag
@@ -123,14 +119,6 @@ jobs:
             "$detector_keystore" "$DETECTOR_RELEASE_KEY_ALIAS" \
             DETECTOR_RELEASE_STORE_PASSWORD DETECTOR_RELEASE_KEY_PASSWORD
 
-      - name: Build KSU release package
-        shell: pwsh
-        run: |
-          ./ksu/build.ps1 `
-            -OutputPath "$env:RUNNER_TEMP/mflga-ksu-release-${{ steps.identity.outputs.ksu_version }}.zip" `
-            -Version "${{ steps.identity.outputs.ksu_version }}" `
-            -BuildType release
-
       - name: Collect release artifacts and checksums
         shell: bash
         run: |
@@ -139,7 +127,6 @@ jobs:
           mkdir -p "$dist"
           cp "$RUNNER_TEMP/mflga-signed/xposed-release.apk" "$dist/mflga-xposed-${{ steps.identity.outputs.xposed_version }}.apk"
           cp "$RUNNER_TEMP/mflga-signed/detector-release.apk" "$dist/mflga-detector-${{ steps.identity.outputs.detector_version }}.apk"
-          cp "$RUNNER_TEMP/mflga-ksu-release-${{ steps.identity.outputs.ksu_version }}.zip" "$dist/mflga-ksu-${{ steps.identity.outputs.ksu_version }}.zip"
           (cd "$dist" && sha256sum *)
 
       - name: Create GitHub release
@@ -169,5 +156,4 @@ jobs:
             --title "MFLGA $tag" \
             --notes-file "$notes" \
             "$dist/mflga-xposed-${{ steps.identity.outputs.xposed_version }}.apk" \
-            "$dist/mflga-detector-${{ steps.identity.outputs.detector_version }}.apk" \
-            "$dist/mflga-ksu-${{ steps.identity.outputs.ksu_version }}.zip"
+            "$dist/mflga-detector-${{ steps.identity.outputs.detector_version }}.apk"

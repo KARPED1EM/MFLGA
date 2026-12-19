@@ -59,12 +59,12 @@ The domain checks compile `HistoryPeriods.java` and `Signal.java` with their tes
 
 ## Device use
 
-Install Detector as a standalone APK, launch it, and grant location access. Run the baseline before enabling Xposed or KernelSU. Repeat the same observation after each component change.
+Install Detector as a standalone APK, launch it, and grant location access. Run the baseline before enabling Xposed. Repeat the same observation after each component change.
 
 Record these values for each run:
 
 - device build and kernel
-- Vector and KernelSU versions
+- Vector version
 - Fake Location and FL-XP versions
 - Detector APK SHA-256
 - boot identity

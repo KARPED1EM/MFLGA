@@ -39,14 +39,11 @@ jobs:
           hash="${GITHUB_SHA:0:7}"
           xposed_version="$(sed -n 's/^mflgaXposedVersionName=//p' gradle.properties)"
           detector_version="$(sed -n 's/^mflgaDetectorVersionName=//p' gradle.properties)"
-          ksu_version="$(sed -n 's/^mflgaKsuVersion=//p' gradle.properties)"
           test -n "$xposed_version"
           test -n "$detector_version"
-          test -n "$ksu_version"
           echo "hash=$hash" >> "$GITHUB_OUTPUT"
           echo "xposed_version=$xposed_version" >> "$GITHUB_OUTPUT"
           echo "detector_version=$detector_version" >> "$GITHUB_OUTPUT"
-          echo "ksu_version=$ksu_version" >> "$GITHUB_OUTPUT"
 
       - name: Build Android debug packages
         shell: bash
@@ -90,15 +87,6 @@ jobs:
           mv "$RUNNER_TEMP/xposed-debug-signed.apk" xposed/build/outputs/apk/debug/xposed-debug.apk
           mv "$RUNNER_TEMP/detector-debug-signed.apk" detector/build/outputs/apk/debug/detector-debug.apk
 
-      - name: Build KSU debug package
-        shell: pwsh
-        run: |
-          ./ksu/build.ps1 `
-            -OutputPath "$env:RUNNER_TEMP/mflga-ksu-debug-${{ steps.identity.outputs.ksu_version }}-${{ steps.identity.outputs.hash }}.zip" `
-            -Version "${{ steps.identity.outputs.ksu_version }}" `
-            -BuildType debug `
-            -GitHash "${{ steps.identity.outputs.hash }}"
-
       - name: Collect artifacts and checksums
         shell: bash
         run: |
@@ -107,7 +95,6 @@ jobs:
           mkdir -p "$dist"
           cp xposed/build/outputs/apk/debug/xposed-debug.apk "$dist/mflga-xposed-debug-${{ steps.identity.outputs.xposed_version }}-${{ steps.identity.outputs.hash }}.apk"
           cp detector/build/outputs/apk/debug/detector-debug.apk "$dist/mflga-detector-debug-${{ steps.identity.outputs.detector_version }}-${{ steps.identity.outputs.hash }}.apk"
-          cp "$RUNNER_TEMP/mflga-ksu-debug-${{ steps.identity.outputs.ksu_version }}-${{ steps.identity.outputs.hash }}.zip" "$dist/mflga-ksu-debug-${{ steps.identity.outputs.ksu_version }}-${{ steps.identity.outputs.hash }}.zip"
           (cd "$dist" && sha256sum * > SHA256SUMS)
 
       - name: Upload debug artifacts

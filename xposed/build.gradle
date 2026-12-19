@@ -2,8 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
-def mflgaVersionName = providers.gradleProperty('mflgaXposedVersionName').getOrElse('0.2.0')
-def mflgaVersionCode = providers.gradleProperty('mflgaXposedVersionCode').map { it.toInteger() }.getOrElse(2)
+def mflgaVersionName = providers.gradleProperty('mflgaXposedVersionName').getOrElse('1.0.0')
+def mflgaVersionCode = providers.gradleProperty('mflgaXposedVersionCode').map { it.toInteger() }.getOrElse(10000)
 def mflgaGitHash = providers.gradleProperty('mflgaGitHash').getOrElse('local')
 
 android {
