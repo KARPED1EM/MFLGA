@@ -34,6 +34,10 @@ Each signal returns a typed result with a status, reason, and optional detail. `
 
 The app requests location permission and checks the Android location switch before monitoring. Notification permission controls the foreground notification on Android versions that require it. Coordinates stay in the local observation store.
 
+## Storage
+
+`Timeline` stores `timeline.db` in Detector's private application directory through `SQLiteOpenHelper`. The app uses no shared storage, external files, or diagnostic dumps. The Clear history action deletes event rows and leaves current readings and monitoring state intact.
+
 ## Build and checks
 
 Build and run the domain checks:

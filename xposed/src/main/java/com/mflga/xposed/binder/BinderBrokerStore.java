@@ -32,7 +32,7 @@ final class BinderBrokerStore {
     static boolean register(Context context, String name, IBinder service) {
         int callingUid = Binder.getCallingUid();
         String[] packages = packagesForUid(context, callingUid);
-        boolean authorized = PRIVATE_SERVICES.contains(name) && isPublisher(context, callingUid);
+        boolean authorized = PRIVATE_SERVICES.contains(name) && isPublisher(callingUid, packages);
         Log.i(TAG, "register authorization: name=" + name + " uid=" + callingUid
                 + " packages=" + Arrays.toString(packages) + " authorized=" + authorized);
         if (!authorized || service == null) {
@@ -59,7 +59,7 @@ final class BinderBrokerStore {
     static IBinder fetch(Context context, String name) {
         int callingUid = Binder.getCallingUid();
         String[] packages = packagesForUid(context, callingUid);
-        boolean authorized = PRIVATE_SERVICES.contains(name) && isConsumer(context, callingUid);
+        boolean authorized = PRIVATE_SERVICES.contains(name) && isConsumer(callingUid, packages);
         Log.i(TAG, "fetch authorization: name=" + name + " uid=" + callingUid
                 + " packages=" + Arrays.toString(packages) + " authorized=" + authorized);
         if (!authorized) {
@@ -75,22 +75,21 @@ final class BinderBrokerStore {
         return service;
     }
 
-    private static boolean isPublisher(Context context, int uid) {
-        return uid == Process.SYSTEM_UID || isCallerIn(context, uid, PUBLISHERS);
+    private static boolean isPublisher(int uid, String[] packages) {
+        return uid == Process.SYSTEM_UID || isCallerIn(uid, packages, PUBLISHERS);
     }
 
-    private static boolean isConsumer(Context context, int uid) {
-        return uid == Process.SYSTEM_UID || isCallerIn(context, uid, CONSUMERS);
+    private static boolean isConsumer(int uid, String[] packages) {
+        return uid == Process.SYSTEM_UID || isCallerIn(uid, packages, CONSUMERS);
     }
 
-    private static boolean isCallerIn(Context context, int uid, Set<String> allowedPackages) {
+    private static boolean isCallerIn(int uid, String[] packages, Set<String> allowedPackages) {
         if (!UserHandle.getUserHandleForUid(uid).equals(Process.myUserHandle())) {
             return false;
         }
         if (uid == Process.myUid()) {
             return true;
         }
-        String[] packages = packagesForUid(context, uid);
         if (packages == null) {
             return false;
         }

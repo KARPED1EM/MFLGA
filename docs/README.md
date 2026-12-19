@@ -26,7 +26,7 @@ gradle/                Version catalog and Gradle wrapper
 ## Prerequisites
 
 - JDK 17
-- Android SDK platform 37
+- Android SDK platform 36
 - Android build tools 36.0.0
 - A local Gradle wrapper and dependency cache
 - `adb` for device work
@@ -57,7 +57,7 @@ Build a Debug KernelSU package:
 ```powershell
 $hash = (git rev-parse --short=7 HEAD).Trim()
 \.\ksu\build.ps1 `
-  -OutputPath ".\mflga-ksu-debug-$hash.zip" `
+  -OutputPath ".\mflga-ksu-debug-0.1.0-$hash.zip" `
   -Version 0.1.0 `
   -BuildType debug `
   -GitHash $hash
@@ -163,6 +163,6 @@ Use the component documents for the full acceptance matrix. Record the device bu
 
 Pushes to `main` and pull requests targeting `main` run the Debug workflow. It builds Xposed, Detector, and KernelSU, then uploads one artifact containing the three packages and `SHA256SUMS`.
 
-The Release workflow uses manual dispatch on `main`. It builds the three Release packages, signs both APKs with the `release` environment secrets, verifies each signature with `apksigner`, uploads the bundle, and creates a GitHub Release. The main branch Debug workflow signs its APKs with stable Debug keys. Pull request builds use the Android Debug signing path and do not access signing secrets.
+The Release workflow uses manual dispatch on `main`. It builds the three Release packages, signs both APKs with the `release` environment secrets, verifies each signature with `apksigner`, and creates a GitHub Release with the three files as separate assets. The main branch Debug workflow signs its APKs with stable Debug keys. Pull request builds use the Android Debug signing path and do not access signing secrets.
 
 Routine development uses CI artifacts. Local deployment remains the direct device acceptance path described above.

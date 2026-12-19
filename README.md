@@ -20,6 +20,10 @@ MFLGA is an Xposed integration for [Fake Location](https://fakeloc.cc/) that rem
 
 > **Disclaimer:** This project is for testing, education, and technical exchange only. Delete it within 24 hours of download. Keep it out of unlawful, noncompliant, or rights-infringing use. Users assume all responsibility for their use. The authors and contributors accept no liability for resulting direct or indirect consequences.
 
+<p align="center">
+  <img src="docs/assets/detector-en.webp" alt="MFLGA Detector in English" width="280">
+</p>
+
 ---
 
 ## Installation
@@ -54,7 +58,7 @@ All current test evidence comes from this combination. Other devices, system bui
 
 | Item | Version | SHA-256 |
 | --- | --- | --- |
-| Device system | `PYB110_17.0.1.201(CN01)` | N/A |
+| Device system | `PYB110_17.0.2.301(CN01)` | N/A |
 | Kernel | `6.18.21-android17-5-g7fcbffcad3e1-ab16353812-4k` | N/A |
 | KernelSU-Next | `v3.4.2` | `774a5511f7034a4930e881114e202319cbdc34c5aaaa5c7c6b6d2902364e4c58` |
 | Vector | `v2.2 (3118-91e77e43-JingMatrix-Vector)` | `5237ab05720674d209db1e3597e15df5f3dd6717d196fa0f02b11fb9aab3ff47` (manager.apk) |

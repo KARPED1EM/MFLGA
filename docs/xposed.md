@@ -78,6 +78,8 @@ adb logcat -v threadtime -s MFLGA MFLGA-BROKER
 
 Useful Binder records include hook installation, caller identity, authorization, registration, lookup, cache hits, Binder death, reconnect, and public path recovery.
 
+The module writes no persistent files. Runtime state stays in memory and diagnostics use Android's system log.
+
 ## Build and acceptance
 
 Build the Debug APK with:
