@@ -22,6 +22,7 @@ MFLGA 是 [Fake Location](https://fakeloc.cc/) 的 Xposed 集成工具：取消�
 
 <p align="center">
   <img src="docs/assets/detector-zh.webp" alt="MFLGA Detector 简体中文界面" width="280">
+  <img src="docs/assets/effect-zh.webp" alt="MFLGA 使用效果" width="280">
 </p>
 
 ---

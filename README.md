@@ -22,6 +22,7 @@ MFLGA is an Xposed integration for [Fake Location](https://fakeloc.cc/) that rem
 
 <p align="center">
   <img src="docs/assets/detector-en.webp" alt="MFLGA Detector in English" width="280">
+  <img src="docs/assets/effect-en.webp" alt="MFLGA in use" width="280">
 </p>
 
 ---
